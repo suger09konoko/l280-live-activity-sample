@@ -32,11 +32,11 @@ jobs:
             -target LiveBridgeKit \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath /tmp/dd \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
+            SYMROOT=/tmp/symroot \
             2>&1 | tee /tmp/build-fw.log | tail -30
 
       - name: Build StatusLiveWidget extension (unsigned, Release, iphoneos)
@@ -47,16 +47,16 @@ jobs:
             -target StatusLiveWidget \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath /tmp/dd \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
+            SYMROOT=/tmp/symroot \
             2>&1 | tee /tmp/build-widget.log | tail -30
 
       - name: Package parts
         run: |
-          PRODUCTS=/tmp/dd/Build/Products/Release-iphoneos
+          PRODUCTS=/tmp/symroot/Release-iphoneos
           ls "$PRODUCTS"
           test -d "$PRODUCTS/LiveBridgeKit.framework"
           test -d "$PRODUCTS/StatusLiveWidget.appex"
