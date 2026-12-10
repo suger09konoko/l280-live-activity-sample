@@ -1,0 +1,78 @@
+name: Build unsigned IPA (L-280)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  UPSTREAM_ZIP: https://github.com/1998code/iOS16-Live-Activities/archive/07e4d29743e8a1b1399a18a66ca6aa3bdf175172.zip
+  IPA_NAME: SwiftPizza-unsigned.ipa
+  RELEASE_TAG: l280-ipa-1
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout this repo (workflow + patch script)
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Fetch upstream sample (pinned commit)
+        run: |
+          curl -sL -o /tmp/sample.zip "$UPSTREAM_ZIP"
+          unzip -q /tmp/sample.zip -d /tmp/sample-src
+          mv /tmp/sample-src/iOS16-Live-Activities-* sample
+          ls sample
+
+      - name: Patch sample (local-only Live Activity, free-signing friendly)
+        run: python3 scripts/patch_sample.py sample
+
+      - name: Build unsigned (Release, iphoneos)
+        working-directory: sample
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project iOS16-Live-Activities.xcodeproj \
+            -scheme iOS16-Live-Activities \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath /tmp/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            2>&1 | tee /tmp/build.log | tail -50
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH=$(find /tmp/dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "App: $APP_PATH"
+          test -n "$APP_PATH"
+          ls "$APP_PATH/PlugIns" || true
+          mkdir -p /tmp/pkg/Payload
+          cp -R "$APP_PATH" /tmp/pkg/Payload/
+          cd /tmp/pkg && zip -qry "$GITHUB_WORKSPACE/$IPA_NAME" Payload
+          ls -la "$GITHUB_WORKSPACE/$IPA_NAME"
+
+      - name: Publish IPA as release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" "$IPA_NAME" \
+            --title "L-280 unsigned IPA (SwiftPizza Live Activity sample)" \
+            --notes "Unsigned IPA built from 1998code/iOS16-Live-Activities @ 07e4d29 (MIT), patched for local-only Live Activity. Sign with AltStore." \
+          || gh release upload "$RELEASE_TAG" "$IPA_NAME" --clobber
+
+      - name: Upload build log if failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
