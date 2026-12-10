@@ -1,0 +1,86 @@
+name: Build Status Live parts (L-280 merge)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'live-parts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PARTS_NAME: status-live-parts.zip
+  RELEASE_TAG: status-live-parts-1
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build LiveBridgeKit framework (unsigned, Release, iphoneos)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project live-parts/StatusLive.xcodeproj \
+            -target LiveBridgeKit \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath /tmp/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            2>&1 | tee /tmp/build-fw.log | tail -30
+
+      - name: Build StatusLiveWidget extension (unsigned, Release, iphoneos)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project live-parts/StatusLive.xcodeproj \
+            -target StatusLiveWidget \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath /tmp/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            2>&1 | tee /tmp/build-widget.log | tail -30
+
+      - name: Package parts
+        run: |
+          PRODUCTS=/tmp/dd/Build/Products/Release-iphoneos
+          ls "$PRODUCTS"
+          test -d "$PRODUCTS/LiveBridgeKit.framework"
+          test -d "$PRODUCTS/StatusLiveWidget.appex"
+          rm -rf /tmp/parts && mkdir -p /tmp/parts
+          cp -R "$PRODUCTS/LiveBridgeKit.framework" /tmp/parts/
+          cp -R "$PRODUCTS/StatusLiveWidget.appex" /tmp/parts/
+          cd /tmp/parts && zip -qry "$GITHUB_WORKSPACE/$PARTS_NAME" LiveBridgeKit.framework StatusLiveWidget.appex
+          ls -la "$GITHUB_WORKSPACE/$PARTS_NAME"
+
+      - name: Publish parts as release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" "$PARTS_NAME" \
+            --title "Status Live parts (L-280 merge)" \
+            --notes "Unsigned LiveBridgeKit.framework + StatusLiveWidget.appex for the merged Status IPA (L-280 merge test). AltStore signs them at install time as part of Status." \
+          || gh release upload "$RELEASE_TAG" "$PARTS_NAME" --clobber
+
+      - name: Upload build logs if failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            /tmp/build-fw.log
+            /tmp/build-widget.log
+          if-no-files-found: ignore
