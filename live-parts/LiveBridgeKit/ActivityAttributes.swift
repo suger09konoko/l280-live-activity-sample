@@ -16,6 +16,23 @@ struct PizzaDeliveryAttributes: ActivityAttributes {
         /// End-state trigger method marker kept from upstream. The widget
         /// treats the activity as delivered when stale or past the range end.
         var method: String = "stale"
+
+        // Explicit conformance: synthesized == / hash did not take effect
+        // in the GitHub Actions build (Run #3, xcodebuild exit 65), so both
+        // are written out. hash combines the range bounds directly instead
+        // of relying on ClosedRange's own Hashable conformance.
+        public static func == (lhs: ContentState, rhs: ContentState) -> Bool {
+            lhs.driverName == rhs.driverName
+                && lhs.estimatedDeliveryTime == rhs.estimatedDeliveryTime
+                && lhs.method == rhs.method
+        }
+
+        public func hash(into hasher: inout Hasher) {
+            hasher.combine(driverName)
+            hasher.combine(estimatedDeliveryTime.lowerBound)
+            hasher.combine(estimatedDeliveryTime.upperBound)
+            hasher.combine(method)
+        }
     }
 
     var numberOfPizzas: Int
