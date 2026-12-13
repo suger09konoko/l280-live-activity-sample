@@ -24,7 +24,13 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Build LiveBridgeKit framework (unsigned, Release, iphoneos)
+      - name: L-322 display checks
+              run: |
+                cd live-parts
+                swiftc -D STATUS_DISPLAY_CHECK LiveBridgeKit/ActivityAttributes.swift checks/main.swift -o "$RUNNER_TEMP/display-check"
+                "$RUNNER_TEMP/display-check"
+      
+        - name: Build LiveBridgeKit framework (unsigned, Release, iphoneos)
         run: |
           set -o pipefail
           xcodebuild build \
