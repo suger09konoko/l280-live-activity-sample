@@ -25,10 +25,10 @@ jobs:
         run: xcodebuild -version
 
       - name: L-322 display checks
-            run: |
-              cd live-parts
-              swiftc -D STATUS_DISPLAY_CHECK LiveBridgeKit/ActivityAttributes.swift checks/main.swift -o "$RUNNER_TEMP/display-check"
-              "$RUNNER_TEMP/display-check"
+        run: |
+          cd live-parts
+          swiftc -D STATUS_DISPLAY_CHECK LiveBridgeKit/ActivityAttributes.swift checks/main.swift -o "$RUNNER_TEMP/display-check"
+          "$RUNNER_TEMP/display-check"
 
       - name: Build LiveBridgeKit framework (unsigned, Release, iphoneos)
         run: |
