@@ -1,8 +1,6 @@
-// L-280 merge test: minimal Live Activity UI for the Status shell.
-// Lock-screen banner + Dynamic Island, driven by PizzaDeliveryAttributes
-// (same definition as in LiveBridgeKit — see ActivityAttributes.swift).
-// Trimmed from the upstream sample (1998code/iOS16-Live-Activities, MIT):
-// SF Symbols and text only, no image assets.
+// Status Live Activity UI (L-322, layout B decided 2026-12-12).
+// What to show is decided by StatusLiveDisplay.make (ActivityAttributes.swift);
+// this file only draws it. SF Symbols and text only, no image assets.
 
 import ActivityKit
 import WidgetKit
@@ -11,54 +9,84 @@ import SwiftUI
 @main
 struct StatusLiveWidgets: WidgetBundle {
     var body: some Widget {
-        StatusDeliveryWidget()
+        StatusWorkWidget()
     }
 }
 
-struct StatusDeliveryWidget: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: PizzaDeliveryAttributes.self) { context in
-            // Lock screen / banner presentation.
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Status Live Activity test")
-                    .font(.headline)
-                Text("\(context.state.driverName) is on the way!")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                ProgressView(timerInterval: context.state.estimatedDeliveryTime, countsDown: false)
-                    .progressViewStyle(.linear)
+struct StatusWorkView: View {
+    let display: StatusLiveDisplay
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let notice = display.notice {
+                Label(notice, systemImage: "pause.circle")
+                    .font(.system(size: StatusLiveStyle.detailSize, weight: .semibold))
+                    .foregroundColor(.orange)
             }
-            .padding(12)
-        } dynamicIsland: { context in
-            DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    Label("\(context.attributes.numberOfPizzas)", systemImage: "bag")
-                        .font(.title3)
+            VStack(alignment: .leading, spacing: 4) {
+                if let headline = display.headline {
+                    Text(headline)
+                        .font(.system(size: StatusLiveStyle.headlineSize, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: context.state.estimatedDeliveryTime, countsDown: true)
-                        .monospacedDigit()
-                        .frame(width: 50)
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    Text("\(context.state.driverName) is on the way!")
-                        .font(.caption)
+                if let line = display.detailLine {
+                    Text(line)
+                        .font(.system(size: StatusLiveStyle.detailSize))
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
                 }
+                if let placeholder = display.placeholder {
+                    Text(placeholder)
+                        .font(.system(size: StatusLiveStyle.detailSize))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                if let latest = display.latest {
+                    Text(latest)
+                        .font(.system(size: StatusLiveStyle.latestSize))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .opacity(display.dimmed ? StatusLiveStyle.staleOpacity : 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct StatusWorkWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: StatusWorkAttributes.self) { context in
+            // Lock screen / banner.
+            StatusWorkView(display: StatusLiveDisplay.make(context.state, isStale: context.isStale))
+                .padding(12)
+        } dynamicIsland: { context in
+            let display = StatusLiveDisplay.make(context.state, isStale: context.isStale)
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    ProgressView(timerInterval: context.state.estimatedDeliveryTime, countsDown: false)
-                        .progressViewStyle(.linear)
+                    StatusWorkView(display: display)
                 }
             } compactLeading: {
-                Label("\(context.attributes.numberOfPizzas)", systemImage: "bag")
-                    .font(.caption2)
+                Image(systemName: "tray.full")
+                    .opacity(display.dimmed ? StatusLiveStyle.staleOpacity : 1)
             } compactTrailing: {
-                Text(timerInterval: context.state.estimatedDeliveryTime, countsDown: true)
-                    .monospacedDigit()
-                    .frame(width: 40)
-                    .font(.caption2)
+                // 判断待ち only; nothing when it is 0.
+                if context.state.waiting > 0 {
+                    Text("\(context.state.waiting)")
+                        .monospacedDigit()
+                        .opacity(display.dimmed ? StatusLiveStyle.staleOpacity : 1)
+                }
             } minimal: {
-                Image(systemName: "timer")
+                if context.state.waiting > 0 {
+                    Text("\(context.state.waiting)")
+                        .monospacedDigit()
+                        .opacity(display.dimmed ? StatusLiveStyle.staleOpacity : 1)
+                } else {
+                    Image(systemName: "tray.full")
+                        .opacity(display.dimmed ? StatusLiveStyle.staleOpacity : 1)
+                }
             }
             .keylineTint(.accentColor)
         }
